@@ -1,7 +1,8 @@
 import TingRuntime
 // One micro-app start: approval panel → context → parameter panel → working state → result (panel,
 // clipboard, the app or a mix).
-// Only one flow is open at a time; a new start closes the open one and stops its command.
+// Only one flow is open at a time; a new start closes the open one and stops its command. With
+// `keepPanelsFor`, a click elsewhere hides the flow and keeps it; its key or launcha shows it again.
 import AppKit
 import BobukUI
 import SwiftUI
@@ -157,6 +158,12 @@ final class MicroAppFlowController: NSObject {
     private(set) var workingCardShown = false
     /// The micro-app id the open flow started from; nil when closed or started from a file.
     private var startedID: String?
+    /// How long a flow hidden by a click elsewhere stays kept (`keepPanelsFor`); zero closes it at once.
+    var keepPanelsFor: Duration = .zero
+    /// Whether the open flow is hidden and kept: its key or launcha shows it as it was left.
+    private(set) var isKept = false
+    /// Closes the kept flow once `keepPanelsFor` is over.
+    private var keptDrop: Task<Void, Never>?
 
     init(approvals: MicroAppApprovalStore? = nil, values: MicroAppValueStore? = nil, runner: MicroAppRunner = MicroAppRunner(),
          pasteboard: NSPasteboard = .general, presentsWindow: Bool = true, contextReader: MicroAppContextReading? = nil,
@@ -189,6 +196,7 @@ final class MicroAppFlowController: NSObject {
         session.resultCardWidth = CGFloat(config.microApps.resultWidth)
         session.resultTextSize = CGFloat(config.microApps.resultTextSize)
         runningPanelDelay = .milliseconds(config.microApps.runningPanelDelay)
+        keepPanelsFor = .seconds(config.keepPanelsFor)
         if let panel, isOpen {
             applyPanelWidth(for: session.state, panel: panel)
         } else {
@@ -196,8 +204,10 @@ final class MicroAppFlowController: NSObject {
         }
     }
 
-    /// Starts the micro-app bound as `id`. A missing or broken micro-app shows its error and starts nothing.
+    /// Starts the micro-app bound as `id`, or shows its kept flow as it was left. A missing or broken
+    /// micro-app shows its error and starts nothing.
     func start(id: String) {
+        if isKept && startedID == id { return reveal() }
         close()
         startedID = id
         target = frontmost()
@@ -206,9 +216,9 @@ final class MicroAppFlowController: NSObject {
               title: id)
     }
 
-    /// The hotkey of `id`: closes its open flow, or starts it.
+    /// The hotkey of `id`: closes its open flow, shows its kept flow, or starts it.
     func toggle(id: String) {
-        if isOpen && startedID == id {
+        if isOpen && startedID == id && !isKept {
             close()
             return
         }
@@ -242,6 +252,7 @@ final class MicroAppFlowController: NSObject {
     func close() {
         generation += 1
         cancelWorkingReveal()
+        dropKept()
         task?.cancel()
         answerContinuation?.resume(throwing: CancellationError())
         answerContinuation = nil
@@ -614,6 +625,7 @@ final class MicroAppFlowController: NSObject {
 
     private func show(_ state: MicroAppFlowSession.State) {
         cancelWorkingReveal()
+        guard !isKept else { return keepHidden(state) }
         if case .working = state { workingCardShown = true }
         let panel = self.panel ?? makePanel()
         panel.multilineInput = false
@@ -674,14 +686,74 @@ final class MicroAppFlowController: NSObject {
         return panel
     }
 
-    /// A click elsewhere closes the approval (refused) and the result panel. A running command
-    /// keeps running; its result comes back to the front. Esc and ⌘W act as Esc in the flow.
+    /// A click elsewhere closes the approval (refused). With `keepPanelsFor` it hides and keeps the
+    /// rest; without it, it closes the parameter, question and result panels, and a running command
+    /// keeps running with its panel on screen. Esc and ⌘W act as Esc in the flow.
     func dismiss(_ reason: BobukPanel.DismissReason) {
         guard reason == .resignedKey else { return handle(.escape) }
         switch session.state {
-        case .approval, .form, .interaction, .result: close()
-        case .working, .closed: break
+        case .approval: close()
+        case .form, .interaction, .result: keepPanelsFor > .zero ? keep() : close()
+        case .working: if keepPanelsFor > .zero { keep() }
+        case .closed: break
         }
+    }
+
+    // MARK: Kept flow
+
+    /// Hides the panel and keeps the flow as it is. A run goes on out of sight; the time counts once
+    /// the flow waits for the user.
+    private func keep() {
+        cancelWorkingReveal()
+        isKept = true
+        panel?.orderOut(nil)
+        if case .working = session.state { return }
+        scheduleDrop()
+    }
+
+    /// A kept run moves on out of sight: it asks or ends, and the panel stays hidden.
+    private func keepHidden(_ state: MicroAppFlowSession.State) {
+        session.state = state
+        if case .working = state { return }
+        scheduleDrop()
+    }
+
+    private func scheduleDrop() {
+        guard keptDrop == nil else { return }
+        let time = keepPanelsFor
+        keptDrop = Task { [weak self] in
+            try? await Task.sleep(for: time)
+            guard let self, !Task.isCancelled else { return }
+            self.close()
+        }
+    }
+
+    /// The launcha key: shows the kept flow, or hides and keeps the flow on screen. False when there
+    /// is no flow to keep (none open, an approval, or `keepPanelsFor` is 0): launcha opens then.
+    func launchaKeyPressed() -> Bool {
+        guard keepPanelsFor > .zero else { return false }
+        if isKept {
+            reveal()
+            return true
+        }
+        switch session.state {
+        case .closed, .approval: return false
+        case .form, .working, .interaction, .result:
+            keep()
+            return true
+        }
+    }
+
+    /// Shows the kept flow as it was left: the live output, the question, the parameters or the result.
+    private func reveal() {
+        dropKept()
+        show(session.state)
+    }
+
+    private func dropKept() {
+        keptDrop?.cancel()
+        keptDrop = nil
+        isKept = false
     }
 }
 

@@ -126,6 +126,82 @@ final class MicroAppInteractionFlowTests: XCTestCase {
         XCTAssertEqual(flow.pasteboard.string(forType: .string), "plain")
     }
 
+    private func waitUntil(_ flow: MicroAppFlowController, leaves state: MicroAppFlowSession.State) async throws {
+        let end = Date().addingTimeInterval(3)
+        while flow.session.state == state, Date() < end { try await Task.sleep(for: .milliseconds(10)) }
+    }
+
+    func testClickElsewhereClosesTheQuestionWithoutKeepPanelsFor() async throws {
+        let flow = try flow("  - ask: Answer\n")
+        _ = try await waitForQuestion(flow)
+        flow.dismiss(.resignedKey)
+        XCTAssertEqual(flow.session.state, .closed)
+        XCTAssertFalse(flow.isKept)
+    }
+
+    func testKeptQuestionComesBackAsItWasLeft() async throws {
+        let flow = try flow("  - ask: Answer\n  - text: ${input}\n")
+        flow.keepPanelsFor = .seconds(5)
+        let model = try await waitForQuestion(flow)
+        model.text = "draft"
+        flow.dismiss(.resignedKey)
+        XCTAssertTrue(flow.isKept)
+        guard case .interaction = flow.session.state else { return XCTFail("the question is gone") }
+        flow.toggle(id: "dialog")
+        XCTAssertFalse(flow.isKept)
+        XCTAssertTrue(flow.session.interaction === model)
+        XCTAssertEqual(model.text, "draft")
+        flow.handle(.enter)
+        try await waitUntil(flow, leaves: flow.session.state)
+        guard case .result(let content) = flow.session.state else { return XCTFail("no result") }
+        XCTAssertEqual(content.text, "draft")
+    }
+
+    func testKeptRunEndsOutOfSightAndItsResultComesBack() async throws {
+        let flow = try flow("  - command: sleep 0.3; echo done\n")
+        flow.keepPanelsFor = .milliseconds(300)
+        guard case .working = flow.session.state else { return XCTFail("not working") }
+        flow.dismiss(.resignedKey)
+        XCTAssertTrue(flow.isKept)
+        // The time counts only once the run ends: the kept result outlives the run plus a part of it.
+        try await waitUntil(flow, leaves: flow.session.state)
+        guard case .result(let content) = flow.session.state else { return XCTFail("no result") }
+        XCTAssertEqual(content.text, "done")
+        XCTAssertTrue(flow.isKept)
+        XCTAssertFalse(try XCTUnwrap(flow.flowPanel).isVisible)
+        flow.start(id: "dialog")
+        XCTAssertFalse(flow.isKept)
+        XCTAssertEqual(flow.session.state, .result(content))
+    }
+
+    func testLaunchaKeyHidesAndShowsTheRunUntilEscapeDropsIt() async throws {
+        let flow = try flow("  - command: sleep 5\n")
+        guard case .working = flow.session.state else { return XCTFail("not working") }
+        XCTAssertFalse(flow.launchaKeyPressed())
+        XCTAssertFalse(flow.isKept)
+        flow.keepPanelsFor = .seconds(5)
+        XCTAssertTrue(flow.launchaKeyPressed())
+        XCTAssertTrue(flow.isKept)
+        XCTAssertTrue(flow.launchaKeyPressed())
+        XCTAssertFalse(flow.isKept)
+        guard case .working = flow.session.state else { return XCTFail("the run is gone") }
+        flow.handle(.escape)
+        XCTAssertEqual(flow.session.state, .closed)
+        XCTAssertFalse(flow.launchaKeyPressed())
+    }
+
+    func testKeptPanelIsDroppedWhenItsTimeRunsOut() async throws {
+        let flow = try flow("  - ask: Answer\n")
+        flow.keepPanelsFor = .milliseconds(100)
+        _ = try await waitForQuestion(flow)
+        flow.dismiss(.resignedKey)
+        XCTAssertTrue(flow.isKept)
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(flow.session.state, .closed)
+        XCTAssertFalse(flow.isKept)
+        XCTAssertNil(flow.session.interaction)
+    }
+
     func testEscapeCancelsAndDoesNotLeakAnOldAnswerIntoNewRun() async throws {
         let flow = try flow("  - ask: Answer\n  - text: should not run\n")
         _ = try await waitForQuestion(flow)

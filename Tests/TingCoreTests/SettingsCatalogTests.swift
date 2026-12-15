@@ -6,6 +6,7 @@ import Testing
         #expect(SettingsCatalog.search("days").map(\.id) == ["storage"])
         #expect(SettingsCatalog.search("volume").map(\.id) == ["sound"])
         #expect(SettingsCatalog.search("agent prompt").map(\.page) == [.microApps])
+        #expect(SettingsCatalog.search("keep panel").map(\.id) == ["micro-apps"])
         #expect(SettingsCatalog.search("clipboard limit").map(\.id) == ["storage"])
         #expect(SettingsCatalog.search("event duration percentage").map(\.id) == ["schedule-selecta"])
         #expect(SettingsCatalog.search("trueconf").map(\.id) == ["schedule-servers"])

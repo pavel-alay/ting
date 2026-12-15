@@ -217,6 +217,14 @@ import Testing
         // An unknown name is kept as written; the app falls back to the default sound when playing.
         #expect(try decode(#"{"sound":"Nope"}"#).sound == "Nope")
     }
+    @Test func keepPanelsFor() throws {
+        #expect(try decode("{}").keepPanelsFor == 0)
+        let custom = try decode(#"{"keepPanelsFor":30}"#)
+        #expect(custom.keepPanelsFor == 30)
+        #expect(try ConfigCodec.decode(ConfigCodec.encode(custom)) == custom)
+        #expect(try decode(#"{"keepPanelsFor":-5}"#).keepPanelsFor == Config.keepPanelsForRange.lowerBound)
+        #expect(try decode(#"{"keepPanelsFor":999}"#).keepPanelsFor == Config.keepPanelsForRange.upperBound)
+    }
     @Test(arguments: [-1.0, 0.0, 0.25, 1.0, 7.0]) func soundVolumeClamping(_ volume: Double) throws {
         #expect(try decode("{\"soundVolume\":\(volume)}").soundVolume == min(1, max(0, volume)))
     }

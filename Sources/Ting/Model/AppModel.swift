@@ -982,6 +982,8 @@ final class AppModel {
             clipbawdPanel.close()
             emojja.close()
             schedule.close()
+            // A micro-app flow comes before launcha: the key hides it, and shows it again until Esc drops it.
+            if !launcha.isOpen, microFlow.launchaKeyPressed() { return }
             launcha.toggle()
         case .clipbawd:
             guard config.clipbawd.enabled else { return skipPress(slot, "clipbawd off") }

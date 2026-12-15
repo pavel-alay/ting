@@ -86,6 +86,12 @@ nothing needs a restart. **Never** write the approvals and remembered values in
   default `Purr`; an unknown name plays `Purr`), `soundVolume` (0–1, default 0.5),
   `wakeSoundOutput` (default false; keeps the audio output awake while selecta or launcha is
   open, so the ting is on time on Bluetooth headphones, which take about 0.3 s to wake),
+  `keepPanelsFor` (0–180 seconds, default 0; a micro-app panel closed by a click elsewhere is kept
+  that long: a run goes on out of sight, and the time starts once it shows its result or question;
+  the micro-app's key, launcha's hotkey or launcha shows the panel as it was left; launcha's hotkey also
+  hides a micro-app panel on screen, and Esc in the panel drops it. The run's own `timeout` still
+  ends it, and the kept panel then shows the timeout note. Starting another micro-app drops the
+  kept one; `0` closes the panel at once and leaves a run's panel on screen),
   `launcha` (`{"hotkey": null, "doubleTap": true, "doubleTapWindow": 0.3, "calculator": true,
   "converter": true, "appSwitching": false, "runningApps": "any", "ignore": [],
   "respectGitignore": false, "fileLayoutSwap": false, "systemSettings": false, "shortcuts": false}`; `calculator` shows the value of a query such as `2*(3+4)` first in

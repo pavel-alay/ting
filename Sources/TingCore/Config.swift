@@ -669,7 +669,7 @@ public struct ScheduleSettings: Equatable, Sendable, Codable {
 /// The whole config file (`~/.config/ting/config.json`).
 /// JSON keys: "version", "leader" and "alternateLeader" (Hotkey strings or null), "showDelay", "unknownKey",
 /// "appearance", "launchAtLogin", "showMenuBarIcon", "showPanelHeader", "textScale", "playSound", "extendedKeys",
-/// "sound", "soundVolume", "wakeSoundOutput", "launcha" (`LaunchaSettings`), "clipbawd" (`ClipbawdSettings`),
+/// "sound", "soundVolume", "wakeSoundOutput", "keepPanelsFor", "launcha" (`LaunchaSettings`), "clipbawd" (`ClipbawdSettings`),
 /// "microApps" (`MicroAppsSettings`), "schedule" (`ScheduleSettings`), "chatta" (`ChattaSettings`),
 /// "emojja" (`EmojjaSettings`), "windowManagement" (`WindowManagementSettings`), "appHotkeys", "appHotkeysToggle", "microHotkeys", "microIcons", "items".
 /// Every key is optional when decoding; a missing key takes the default below.
@@ -713,6 +713,10 @@ public struct Config: Equatable, Sendable, Codable {
     /// Keep the audio output awake while selecta or launcha is open, so the ting is on time on a
     /// Bluetooth output (300-500 ms to wake). Off by default: it also wakes the output when nothing plays.
     public var wakeSoundOutput: Bool = false
+    /// Seconds a micro-app panel closed by a click elsewhere stays kept: its key or launcha shows it
+    /// as it was left, and a run goes on out of sight. 0 closes it at once. Clamped to `keepPanelsForRange` when decoding.
+    public var keepPanelsFor: Int = 0
+    public static let keepPanelsForRange: ClosedRange<Int> = 0...180
     /// Launcha settings. Older files without "launcha" get the defaults.
     public var launcha: LaunchaSettings = LaunchaSettings()
     /// clipbawd settings. Older files without "clipbawd" get the defaults.
@@ -759,7 +763,7 @@ public struct Config: Equatable, Sendable, Codable {
 
     private enum ConfigCodingKeys: String, CodingKey {
         case version, leader, alternateLeader, showDelay, unknownKey, appearance, theme
-        case launchAtLogin, showMenuBarIcon, showPanelHeader, textScale, playSound, sound, soundVolume, wakeSoundOutput, extendedKeys
+        case launchAtLogin, showMenuBarIcon, showPanelHeader, textScale, playSound, sound, soundVolume, wakeSoundOutput, keepPanelsFor, extendedKeys
         case launcha, clipbawd, microApps, schedule, chatta, emojja, windowManagement
         case appHotkeys, appHotkeysToggle, microHotkeys, microIcons, items
     }
@@ -785,6 +789,8 @@ public struct Config: Equatable, Sendable, Codable {
         let volume = try container.decodeIfPresent(Double.self, forKey: .soundVolume) ?? defaults.soundVolume
         soundVolume = min(max(volume, 0), 1)
         wakeSoundOutput = try container.decodeIfPresent(Bool.self, forKey: .wakeSoundOutput) ?? defaults.wakeSoundOutput
+        let keep = try container.decodeIfPresent(Int.self, forKey: .keepPanelsFor) ?? defaults.keepPanelsFor
+        keepPanelsFor = min(max(keep, Self.keepPanelsForRange.lowerBound), Self.keepPanelsForRange.upperBound)
         launcha = try container.decodeIfPresent(LaunchaSettings.self, forKey: .launcha) ?? defaults.launcha
         clipbawd = try container.decodeIfPresent(ClipbawdSettings.self, forKey: .clipbawd) ?? defaults.clipbawd
         microApps = try container.decodeIfPresent(MicroAppsSettings.self, forKey: .microApps) ?? defaults.microApps
@@ -821,6 +827,7 @@ public struct Config: Equatable, Sendable, Codable {
         try container.encode(sound, forKey: .sound)
         try container.encode(soundVolume, forKey: .soundVolume)
         try container.encode(wakeSoundOutput, forKey: .wakeSoundOutput)
+        try container.encode(keepPanelsFor, forKey: .keepPanelsFor)
         try container.encode(extendedKeys, forKey: .extendedKeys)
         try container.encode(launcha, forKey: .launcha)
         try container.encode(clipbawd, forKey: .clipbawd)
